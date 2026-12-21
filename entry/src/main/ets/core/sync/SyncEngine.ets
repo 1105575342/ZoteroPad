@@ -56,11 +56,24 @@ export class SyncEngine {
   }
 
   async syncOnce(library: ZoteroLibraryIdentity, apiKey: string): Promise<SyncRunSummary> {
+    return this.run(library, apiKey, true);
+  }
+
+  async pullOnly(library: ZoteroLibraryIdentity, apiKey: string): Promise<SyncRunSummary> {
+    return this.run(library, apiKey, false);
+  }
+
+  private async run(library: ZoteroLibraryIdentity, apiKey: string, push: boolean): Promise<SyncRunSummary> {
     const summary: SyncRunSummary = {
       pushedCount: 0, pulledCount: 0, conflictCount: 0, failedCount: 0, lastError: ''
     };
     const keys: BatchKeys = new BatchKeys();
     try {
+      // A read-only run must not even recover or enumerate pending uploads.
+      if (!push) {
+        await this.pull(library, apiKey, keys, summary);
+        return summary;
+      }
       const now: number = Date.now();
       await this.storage.recoverInFlightTasks(library, now);
       const attempted: Set<string> = new Set<string>();

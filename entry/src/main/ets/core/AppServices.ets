@@ -8,15 +8,43 @@ import { CredentialStore } from './storage/CredentialStore';
 import { RdbHelper } from './storage/RdbHelper';
 import { SyncEngine } from './sync/SyncEngine';
 
+const OAUTH_APP_CONFIG_ALIAS: string = 'zotero_oauth_app_config';
+
+export interface OAuthAppConfig {
+  clientKey: string;
+  clientSecret: string;
+}
+
+export interface OAuthLoginParams {
+  writeAccess: boolean;
+}
+
+function appConfig(key?: string, secret?: string): OAuthAppConfig | undefined {
+  if (typeof key !== 'string' || typeof secret !== 'string') {
+    return undefined;
+  }
+  const clientKey: string = key.trim();
+  const clientSecret: string = secret.trim();
+  if (!clientKey || !clientSecret || clientKey.startsWith('YOUR_ZOTERO_') ||
+    clientSecret.startsWith('YOUR_ZOTERO_')) {
+    return undefined;
+  }
+  return { clientKey: clientKey, clientSecret: clientSecret };
+}
+
 export function apiKeyAlias(library: ZoteroLibraryIdentity): string {
   return 'zotero_api_key_' + libraryKey(library).replace(':', '_');
 }
 
-export function assertWriteAllowed(account: AccountConfig): void {
+export function isWriteAllowed(account: AccountConfig): boolean {
   const key: string = libraryKey(account);
-  if (account.isTestLibraryOnly !== false &&
-    (account.isTestLibraryOnly !== true || account.approvedTestLibraryKey !== key)) {
-    throw new Error('当前文献库未登记为测试库，已禁止写入和同步。');
+  return account.isTestLibraryOnly === false ||
+    (account.isTestLibraryOnly === true && account.approvedTestLibraryKey === key);
+}
+
+export function assertWriteAllowed(account: AccountConfig): void {
+  if (!isWriteAllowed(account)) {
+    throw new Error('当前文献库仅允许拉取，已禁止写入和双向同步。');
   }
 }
 
@@ -145,6 +173,29 @@ export class AppServices {
     return this.accountStore.clear();
   }
 
+  async loadOAuthAppConfig(_context?: common.Context): Promise<OAuthAppConfig | undefined> {
+    const raw: string | undefined = await CredentialStore.readSecret(OAUTH_APP_CONFIG_ALIAS);
+    if (!raw) {
+      return undefined;
+    }
+    try {
+      const parsed: OAuthAppConfig = JSON.parse(raw) as OAuthAppConfig;
+      return appConfig(parsed.clientKey, parsed.clientSecret);
+    } catch {
+      return undefined;
+    }
+  }
+
+  saveOAuthAppConfig(clientKey: string, clientSecret: string): Promise<void> {
+    return this.accountStore.runExclusive<void>(async (): Promise<void> => {
+      const config: OAuthAppConfig | undefined = appConfig(clientKey, clientSecret);
+      if (!config) {
+        throw new Error('无效的 OAuth 应用配置。');
+      }
+      await CredentialStore.saveSecret(OAUTH_APP_CONFIG_ALIAS, JSON.stringify(config));
+    });
+  }
+
   private async currentAccount(library: ZoteroLibraryIdentity): Promise<AccountConfig> {
     const current: AccountConfig | undefined = await this.accountStore.load();
     if (!current || libraryKey(current) !== libraryKey(library)) {
@@ -163,6 +214,14 @@ export class AppServices {
       throw new Error('Missing credential');
     }
     return key;
+  }
+
+  async pullOnly(library: ZoteroLibraryIdentity): Promise<SyncRunSummary> {
+    return this.runExclusiveSync<SyncRunSummary>(async (): Promise<SyncRunSummary> => {
+      const current: AccountConfig = await this.currentAccount(library);
+      const key: string = await this.credentialFor(current);
+      return await this.syncEngine.pullOnly(current, key);
+    });
   }
 
   async sync(library: ZoteroLibraryIdentity): Promise<SyncRunSummary> {

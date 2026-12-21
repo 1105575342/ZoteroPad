@@ -4,6 +4,7 @@
     "pages/LibraryPage",
     "pages/ReaderPage",
     "pages/SettingsPage",
+    "pages/OAuthLoginPage",
     "pages/ProbeStylusPage"
   ]
 }
