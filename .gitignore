@@ -1,0 +1,27 @@
+# HarmonyOS / DevEco Studio
+.hvigor/
+.idea/
+build/
+oh_modules/
+entry/build/
+entry/oh_modules/
+*.hap
+*.hsp
+*.har
+*.app
+
+# Node / CLI tools
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Secrets & local env (NEVER commit)
+.env
+.env.*
+.private/
+*.p12
+*.cer
+*.p7b
+
+# OS
+.DS_Store

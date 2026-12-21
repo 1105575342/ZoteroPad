@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "ZoteroPad HarmonyOS NEXT tablet client entry module",
+  "main": "",
+  "author": "zoteropad",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

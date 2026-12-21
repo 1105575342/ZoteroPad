@@ -1,0 +1,11 @@
+{
+  "name": "zotero-ink-probe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Phase 0.2 CLI probe for Zotero Web API v3 file upload and native ink annotation verification",
+  "scripts": {
+    "test": "node --test tests/coordinateMath.test.ts",
+    "probe": "node src/index.ts"
+  }
+}

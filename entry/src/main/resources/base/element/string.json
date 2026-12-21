@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "ZoteroPad tablet client entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "ZoteroPad main ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "ZoteroPad"
+    }
+  ]
+}
