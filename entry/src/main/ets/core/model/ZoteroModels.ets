@@ -2,9 +2,50 @@ export type ZoteroLibraryType = 'users' | 'groups';
 
 export type ZoteroAnnotationType = 'ink' | 'highlight' | 'underline' | 'note' | 'image';
 
+export type AttachmentSyncState = 'LOCAL_ONLY' | 'UPLOADING' | 'SYNCED' | 'DOWNLOADED';
+
 export interface ZoteroTag {
   tag: string;
   type?: number;
+}
+
+export interface ZoteroCreator {
+  creatorType: string;
+  firstName?: string;
+  lastName?: string;
+  name?: string;
+}
+
+export interface ZoteroLibraryIdentity {
+  libraryType: ZoteroLibraryType;
+  libraryId: string;
+}
+
+export interface ZoteroItemRecord {
+  libraryType: ZoteroLibraryType;
+  libraryId: string;
+  itemKey: string;
+  localUuid: string;
+  parentKey: string;
+  itemType: string;
+  title: string;
+  version: number;
+  dataJson: string;
+  deleted: boolean;
+  dirty: boolean;
+  updatedAt: number;
+}
+
+export interface AttachmentFileRecord {
+  libraryType: ZoteroLibraryType;
+  libraryId: string;
+  attachmentKey: string;
+  localPath: string;
+  filename: string;
+  md5: string;
+  filesize: number;
+  mtime: number;
+  syncState: AttachmentSyncState;
 }
 
 export interface ZoteroInkPosition {
