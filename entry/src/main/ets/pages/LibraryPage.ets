@@ -287,6 +287,34 @@ struct PdfList {
   }
 }
 
+class LibraryItemSource implements IDataSource {
+  private items: ZoteroItemRecord[] = [];
+  private listeners: Set<DataChangeListener> = new Set<DataChangeListener>();
+
+  totalCount(): number {
+    return this.items.length;
+  }
+
+  getData(index: number): ZoteroItemRecord {
+    return this.items[index];
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.add(listener);
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.delete(listener);
+  }
+
+  reload(items: ZoteroItemRecord[]): void {
+    this.items = items;
+    this.listeners.forEach((listener: DataChangeListener): void => {
+      listener.onDataReloaded();
+    });
+  }
+}
+
 @Entry
 @Component
 struct LibraryPage {
@@ -301,6 +329,8 @@ struct LibraryPage {
   private loadGeneration: number = 0;
   @State private account: AccountConfig | undefined = undefined;
   @State private items: ZoteroItemRecord[] = [];
+  private readonly itemSource: LibraryItemSource = new LibraryItemSource();
+  @State private resultsEmpty: boolean = true;
   @State private downloadingKeys: string[] = [];
   @State private pdfStatus: Map<string, string> = new Map<string, string>();
   private openGeneration: number = 0;
@@ -405,6 +435,7 @@ struct LibraryPage {
     this.pdfParents.clear();
     this.pendingParents.clear();
     this.indexState = 'idle';
+    this.updateResults();
     if (this.filter !== '全部文献' && this.items.length > 0) {
       void this.indexAttachments();
     }
@@ -445,11 +476,20 @@ struct LibraryPage {
         }
       }
       this.indexState = 'ready';
+      if (this.filter !== '全部文献') {
+        this.updateResults();
+      }
     } catch {
       if (this.pageAlive && revision === this.revision) {
         this.indexState = 'failed';
       }
     }
+  }
+
+  private updateResults(): void {
+    const items: ZoteroItemRecord[] = this.filteredItems();
+    this.resultsEmpty = items.length === 0;
+    this.itemSource.reload(items);
   }
 
   private filteredItems(): ZoteroItemRecord[] {
@@ -520,6 +560,7 @@ struct LibraryPage {
         }
         this.keyword = '';
         this.filter = '全部文献';
+        this.updateResults();
         this.message = '测试条目已保存，等待同步。';
       } else if (action === 'sync') {
         this.message = '正在同步…';
@@ -638,7 +679,10 @@ struct LibraryPage {
       .libraryAction(this.filter === label)
       .width(this.wide ? '100%' : '32%').padding({ left: 6, right: 6 })
       .onClick((): void => {
-        this.filter = label;
+        if (this.filter !== label) {
+          this.filter = label;
+          this.updateResults();
+        }
         if (label !== '全部文献') {
           void this.indexAttachments();
         }
@@ -701,7 +745,10 @@ struct LibraryPage {
       .border({ width: 1, color: '#D9FFFFFF' })
       .fontColor('#1F2024').placeholderColor('#65655F').caretStyle({ color: '#1F2024' })
       .selectedBackgroundColor('#261F2024')
-      .onChange((value: string): void => { this.keyword = value; })
+      .onChange((value: string): void => {
+        this.keyword = value;
+        this.updateResults();
+      })
   }
 
   @Builder
@@ -816,12 +863,12 @@ struct LibraryPage {
           } else if (this.filter !== '全部文献' && this.indexState === 'failed') {
             Button('筛选失败，点击重试', { type: ButtonType.Capsule }).libraryAction(false)
               .enabled(!this.busy).onClick((): void => { void this.indexAttachments(); })
-          } else if (this.account !== undefined && this.filteredItems().length === 0) {
+          } else if (this.account !== undefined && this.resultsEmpty) {
             Text(this.keyword.trim() || this.filter !== '全部文献' ? '没有匹配的文献' : '文献库为空，点击同步或新建测试条目。')
               .fontColor('#65655F').margin({ top: 32 })
           }
           List({ space: 12 }) {
-            ForEach(this.filteredItems(), (item: ZoteroItemRecord): void => {
+            LazyForEach(this.itemSource, (item: ZoteroItemRecord): void => {
               ListItem() {
                 this.itemCard(item)
               }

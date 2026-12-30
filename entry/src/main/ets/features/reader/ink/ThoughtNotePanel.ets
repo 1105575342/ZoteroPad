@@ -41,11 +41,11 @@ export class ThoughtNotebook {
   private dirty: boolean = false;
   private timer: number = -1;
 
-  open(directory: string, identity: string): void {
+  async open(directory: string, identity: string): Promise<void> {
     const path: string = directory + '/thoughts-' + encodeURIComponent(identity) + '.json';
     try {
-      if (fileIo.accessSync(path)) {
-        const rows: Thought[] = JSON.parse(fileIo.readTextSync(path)) as Thought[];
+      if (await fileIo.access(path)) {
+        const rows: Thought[] = JSON.parse(await fileIo.readText(path)) as Thought[];
         if (!Array.isArray(rows) || !rows.every((row: Thought): boolean =>
           Number.isInteger(row.page) && row.page > 0 && typeof row.text === 'string' &&
           Array.isArray(row.rawStrokes) && Number.isInteger(row.recognizedCount) &&
