@@ -199,21 +199,25 @@ struct ReaderPage {
       if (!this.isCurrent(generation)) {
         return;
       }
-      this.account = account;
       const meta: PdfDocumentMeta = this.engine.open(params.localPath);
-      this.pageCount = meta.pageCount;
-      this.message = '';
-      this.showPage(0);
+      let notesAvailable: boolean = true;
       try {
         const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        this.notebook.open(
+        await this.notebook.open(
           context.filesDir,
           account.username + ':' + libraryKey(account) + ':' + this.attachmentLocalUuid
         );
       } catch {
-        this.message = '本机想法无法读取，已保护原文件。';
-        this.notesAvailable = false;
+        notesAvailable = false;
       }
+      if (!this.isCurrent(generation)) {
+        return;
+      }
+      this.account = account;
+      this.pageCount = meta.pageCount;
+      this.notesAvailable = notesAvailable;
+      this.message = notesAvailable ? '' : '本机想法无法读取，已保护原文件。';
+      this.showPage(0);
     } catch {
       if (this.isCurrent(generation)) {
         this.message = '无法打开文档或读取批注，请返回文献库重试。';

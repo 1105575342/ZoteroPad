@@ -1,3 +1,4 @@
+import { util } from '@kit.ArkTS';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
@@ -5,7 +6,7 @@ import { image } from '@kit.ImageKit';
 import { CanvasStroke, InkCanvasLayer, InkCanvasStats } from '../features/reader/ink/InkCanvasLayer';
 import { ReaderToolKind, ToolStateMachine } from '../features/reader/ink/ToolStateMachine';
 import { StylusEventBridge } from '../features/reader/stylus/StylusEventBridge';
-import { PdfProbeHelper } from '../features/reader/pdf/PdfProbeHelper';
+import { PdfProbeHelper, PdfProbeResult } from '../features/reader/pdf/PdfProbeHelper';
 import { PdfPageGeometry } from '../features/reader/pdf/PdfCoordinateMapper';
 
 @Entry
@@ -15,6 +16,7 @@ struct ProbeStylusPage {
   private stylusBridge: StylusEventBridge = new StylusEventBridge();
   private isDisappeared: boolean = false;
 
+  @State private probing: boolean = false;
   @State activeTool: ReaderToolKind = 'pen';
   @State previousTool: ReaderToolKind = 'eraser';
   @State penColorHex: string = '#E53935';
@@ -89,8 +91,11 @@ struct ProbeStylusPage {
   }
 
   private async pickAndProbePdf(): Promise<void> {
-    let srcFile: fileIo.File | undefined = undefined;
-    let destFile: fileIo.File | undefined = undefined;
+    if (this.probing) {
+      return;
+    }
+    this.probing = true;
+    let destPath: string = '';
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const docPicker = new picker.DocumentViewPicker(ctx);
@@ -102,24 +107,23 @@ struct ProbeStylusPage {
         return;
       }
 
-      const destPath = `${ctx.cacheDir}/probe_sample.pdf`;
-      srcFile = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
-      destFile = fileIo.openSync(
-        destPath,
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
-      );
-      fileIo.copyFileSync(srcFile.fd, destFile.fd);
-      fileIo.closeSync(srcFile);
-      srcFile = undefined;
-      fileIo.closeSync(destFile);
-      destFile = undefined;
-
-      const res = PdfProbeHelper.probeLocalPdf(destPath);
+      const srcFile: fileIo.File = await fileIo.open(uris[0], fileIo.OpenMode.READ_ONLY);
+      try {
+        destPath = ctx.cacheDir + '/' + util.generateRandomUUID() + '.pdf';
+        const destFile: fileIo.File = await fileIo.open(destPath, fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE);
+        try {
+          await fileIo.copyFile(srcFile.fd, destFile.fd);
+        } finally {
+          await fileIo.close(destFile.fd);
+        }
+      } finally {
+        await fileIo.close(srcFile.fd);
+      }
       if (this.isDisappeared) {
-        this.releasePixelMapSafely(res.pixelMap);
         return;
       }
 
+      const res: PdfProbeResult = PdfProbeHelper.probeLocalPdf(destPath);
       if (res.success) {
         const oldPm = this.pdfPixelMap;
         this.pdfPixelMap = res.pixelMap;
@@ -143,22 +147,20 @@ struct ProbeStylusPage {
         this.pushLog(`[pdf-err] ${res.errorMessage}`);
       }
     } catch (err) {
-      this.pdfSummary = `选择/解析PDF异常: ${err}`;
-      this.pushLog(`[pdf-exc] ${err}`);
+      if (!this.isDisappeared) {
+        this.pdfSummary = `选择/解析PDF异常: ${err}`;
+        this.pushLog(`[pdf-exc] ${err}`);
+      }
     } finally {
-      if (srcFile !== undefined) {
+      if (destPath) {
         try {
-          fileIo.closeSync(srcFile);
+          await fileIo.unlink(destPath);
         } catch {
-          // Ignore close error.
+          // The temporary copy may not have been created.
         }
       }
-      if (destFile !== undefined) {
-        try {
-          fileIo.closeSync(destFile);
-        } catch {
-          // Ignore close error.
-        }
+      if (!this.isDisappeared) {
+        this.probing = false;
       }
     }
   }
@@ -210,6 +212,7 @@ struct ProbeStylusPage {
             this.pushLog('[clear] cleared strokes & reset viewport');
           })
         Button('选择PDF')
+          .enabled(!this.probing)
           .onClick(() => {
             void this.pickAndProbePdf();
           })
